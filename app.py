@@ -9,6 +9,7 @@ Run locally:  python app.py
 
 from __future__ import annotations
 
+import os
 import sys
 import tempfile
 from pathlib import Path
@@ -27,6 +28,26 @@ MAX_CV_MB = 5
 MAX_POSTING_CHARS = 20_000
 KEY_URL = "https://aistudio.google.com/apikey"
 REPO_URL = "https://github.com/xgarayoafalcon/job-match-agent"
+
+
+def local_api_key() -> str | None:
+    """The Gemini key from a local .env, so the app on your own PC doesn't ask for it.
+
+    Never on a Hugging Face Space (it sets SPACE_ID): there every visitor must bring
+    their own key, so nobody can spend the owner's quota.
+    """
+    if os.getenv("SPACE_ID"):
+        return None
+    try:
+        from dotenv import load_dotenv
+
+        load_dotenv()
+    except ImportError:
+        pass
+    return (os.getenv("GEMINI_API_KEY") or "").strip() or None
+
+
+LOCAL_KEY = local_api_key()
 
 INTRO = f"""# Job match agent
 
@@ -63,7 +84,7 @@ def run(
     tone: str,
     write_texts: bool,
 ) -> tuple[str, str]:
-    api_key = (api_key or "").strip()
+    api_key = (api_key or "").strip() or (LOCAL_KEY or "")
     posting = (posting or "").strip()
     if not api_key:
         raise gr.Error(f"Paste your free Gemini API key first ({KEY_URL}).")
@@ -105,9 +126,18 @@ def build_demo() -> gr.Blocks:
         with gr.Row():
             with gr.Column(scale=1):
                 api_key = gr.Textbox(
-                    label="Your Gemini API key",
+                    label=(
+                        "Gemini API key (optional: using the one in your .env)"
+                        if LOCAL_KEY
+                        else "Your Gemini API key"
+                    ),
                     type="password",
-                    placeholder="AIza...",
+                    # The .env key never reaches the browser: the field stays empty.
+                    placeholder=(
+                        "Leave empty to use your .env key, or type another one"
+                        if LOCAL_KEY
+                        else "AIza..."
+                    ),
                 )
                 posting = gr.Textbox(
                     label="Job posting (text or URL)",
