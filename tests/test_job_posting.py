@@ -105,7 +105,7 @@ def test_html_to_text_drops_scripts_and_navigation():
 
 def test_load_posting_fetches_urls(monkeypatch):
     class FakeResponse:
-        text = "<html><body><h1>Data Scientist</h1></body></html>"
+        text = f"<html><body><h1>Data Scientist</h1><p>{'Python and SQL. ' * 20}</p></body></html>"
 
         def raise_for_status(self):
             pass
@@ -118,7 +118,7 @@ def test_load_posting_fetches_urls(monkeypatch):
 
     monkeypatch.setattr(job_posting.requests, "get", fake_get)
 
-    assert load_posting("https://example.com/job/1") == "Data Scientist"
+    assert load_posting("https://example.com/job/1").startswith("Data Scientist\nPython and SQL.")
     assert calls["url"] == "https://example.com/job/1"
 
 
@@ -133,3 +133,87 @@ def test_tool_returns_a_dict(examples_dir):
     output = tool.forward(str(examples_dir / "ml_engineer_remote.txt"))
     assert output["company"] == "Nimbo Analytics"
     assert isinstance(output["required_skills"], list)
+
+
+def test_linkedin_search_links_point_to_the_job_page():
+    from job_match_agent.tools.job_posting import normalise_posting_url
+
+    search = (
+        "https://www.linkedin.com/jobs/search-results/?currentJobId=4482998950"
+        "&keywords=data%20scientist&geoId=103637954"
+    )
+    assert normalise_posting_url(search) == "https://www.linkedin.com/jobs/view/4482998950/"
+    view = "https://www.linkedin.com/jobs/view/4482998950/"
+    assert normalise_posting_url(view) == view
+    other = "https://example.com/jobs?currentJobId=1"
+    assert normalise_posting_url(other) == other
+
+
+def test_empty_page_gives_a_clear_error(monkeypatch):
+    from job_match_agent.tools.job_posting import PostingUnreadableError
+
+    class Response:
+        text = "<html><body><nav>Sign in</nav></body></html>"
+
+        def raise_for_status(self):
+            pass
+
+    monkeypatch.setattr(job_posting.requests, "get", lambda *a, **k: Response())
+    with pytest.raises(PostingUnreadableError, match="paste it instead"):
+        load_posting("https://www.linkedin.com/jobs/search-results/?keywords=x")
+
+
+def test_http_errors_give_a_clear_error(monkeypatch):
+    import requests
+
+    from job_match_agent.tools.job_posting import PostingUnreadableError
+
+    def fail(*args, **kwargs):
+        response = requests.Response()
+        response.status_code = 403
+        raise requests.HTTPError(response=response)
+
+    monkeypatch.setattr(job_posting.requests, "get", fail)
+    with pytest.raises(PostingUnreadableError, match="blocks automatic reading"):
+        load_posting("https://example.com/job")
+
+
+def test_public_mode_never_reads_local_files(tmp_path):
+    secret = tmp_path / "secret.txt"
+    secret.write_text("server secret", encoding="utf-8")
+    assert load_posting(str(secret)) == "server secret"
+    assert load_posting(str(secret), allow_files=False) == str(secret)
+
+
+def test_linkedin_job_is_read_from_the_guest_page_first(monkeypatch):
+    from job_match_agent.tools.job_posting import linkedin_job_id
+
+    assert linkedin_job_id("https://es.linkedin.com/jobs/view/data-scientist-at-acme-123/") == "123"
+    assert linkedin_job_id("https://www.linkedin.com/jobs/search-results/?keywords=x") is None
+    assert linkedin_job_id("https://example.com/jobs/view/123") is None
+
+    asked = []
+
+    class Response:
+        def __init__(self, url):
+            self.url = url
+            self.status_code = 429 if "jobs-guest" in url else 200
+            self.text = f"<p>{'Data Scientist at Acme. Python. ' * 10}</p>"
+
+        def raise_for_status(self):
+            if self.status_code >= 400:
+                import requests
+
+                raise requests.HTTPError(response=self)
+
+    def fake_get(url, headers, timeout):
+        asked.append(url)
+        return Response(url)
+
+    monkeypatch.setattr(job_posting.requests, "get", fake_get)
+    text = load_posting("https://www.linkedin.com/jobs/search-results/?currentJobId=123&geoId=1")
+    assert text.startswith("Data Scientist at Acme.")
+    assert asked == [
+        "https://www.linkedin.com/jobs-guest/jobs/api/jobPosting/123",
+        "https://www.linkedin.com/jobs/view/123/",
+    ]

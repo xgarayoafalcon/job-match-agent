@@ -165,3 +165,23 @@ def test_markdown_fences_become_code_tags():
     assert normalise_code_blocks(bare) == "<code>\nfinal_answer({})\n</code>"
     tagged = "<code>\nprint(1)\n"
     assert normalise_code_blocks(tagged) == tagged
+
+
+def test_public_cv_tool_reads_only_the_uploaded_cv(tmp_path):
+    import pytest
+
+    from job_match_agent.tools.cv import ReadCVTool
+
+    cv = make_cv(tmp_path)
+    other = tmp_path / "other.txt"
+    other.write_text("server file", encoding="utf-8")
+    tool = ReadCVTool(allowed_paths={cv})
+    assert "Python" in tool.forward(cv)
+    with pytest.raises(PermissionError):
+        tool.forward(str(other))
+
+
+def test_public_agent_blocks_files(tmp_path):
+    job_agent = build_agent(model=ScriptedModel(), llm=lambda p: "{}", public=True)
+    assert job_agent.extract_tool.allow_files is False
+    assert job_agent.cv_tool.allowed_paths == set()

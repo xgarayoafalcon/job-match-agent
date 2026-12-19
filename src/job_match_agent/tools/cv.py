@@ -31,10 +31,15 @@ class ReadCVTool(Tool):
     inputs = {"path": {"type": "string", "description": "Path to the CV file."}}
     output_type = "string"
 
-    def __init__(self):
+    def __init__(self, allowed_paths: set[str] | None = None):
         super().__init__()
+        # In the public web demo only the uploaded CV may be read, so text in a
+        # posting can't trick the agent into reading other files on the server.
+        self.allowed_paths = allowed_paths
         self.last_text: str | None = None
 
     def forward(self, path: str) -> str:
+        if self.allowed_paths is not None and path not in self.allowed_paths:
+            raise PermissionError("Only the uploaded CV can be read.")
         self.last_text = read_cv(path)
         return self.last_text

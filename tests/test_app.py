@@ -41,8 +41,8 @@ def test_key_goes_to_this_request_only(tmp_path, monkeypatch):
     cv.write_text("Python developer", encoding="utf-8")
     seen = {}
 
-    def fake_build_agent(api_key=None, verbosity_level=1):
-        seen["api_key"], seen["verbosity"] = api_key, verbosity_level
+    def fake_build_agent(api_key=None, verbosity_level=1, public=False):
+        seen["api_key"], seen["verbosity"], seen["public"] = api_key, verbosity_level, public
         return "agent"
 
     def fake_analyze(posting, cv_path, job_agent, write, language, tone):
@@ -57,7 +57,7 @@ def test_key_goes_to_this_request_only(tmp_path, monkeypatch):
 
     report, path = app.run(f"  {KEY} ", "posting", str(cv), "es", "friendly", True)
 
-    assert seen == {"api_key": KEY, "verbosity": 0}
+    assert seen == {"api_key": KEY, "verbosity": 0, "public": True}
     assert "# AI Engineer" in report
     assert path.endswith("job_match_report.md")
     assert "GEMINI_API_KEY" not in os.environ  # the key was never put in the environment

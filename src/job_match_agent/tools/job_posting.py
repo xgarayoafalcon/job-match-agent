@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import re
 from pathlib import Path
+from urllib.parse import parse_qs, urlparse
 
 import requests
 from bs4 import BeautifulSoup
@@ -55,14 +56,93 @@ def html_to_text(html: str) -> str:
     return "\n".join(line for line in lines if line)
 
 
-def load_posting(source: str, timeout: float = 15.0) -> str:
-    """Return the posting's text from a URL, a local file path or raw text."""
+class PostingUnreadableError(ValueError):
+    """The URL didn't give a job posting (login wall, search page, blocked site...)."""
+
+
+UNREADABLE_HINT = "Open the posting itself, copy its text and paste it instead of the URL."
+MIN_PAGE_CHARS = 200
+
+
+def linkedin_job_id(url: str) -> str | None:
+    """The job id in a LinkedIn link: search results (?currentJobId=), /jobs/view/<id>
+    or /jobs/view/<title>-<id>. None for other sites or links without a job."""
+    parsed = urlparse(url)
+    host = parsed.netloc.lower()
+    if host != "linkedin.com" and not host.endswith(".linkedin.com"):
+        return None
+    job_id = parse_qs(parsed.query).get("currentJobId", [""])[0]
+    if job_id.isdigit():
+        return job_id
+    match = re.match(r"^/jobs/view/(?:[^/]*-)?(\d+)/?", parsed.path)
+    return match.group(1) if match else None
+
+
+def posting_urls(url: str) -> list[str]:
+    """URLs to try, in order, for the posting a link points to.
+
+    LinkedIn search links need a login and come back empty, so a LinkedIn job is
+    read from its public guest page (just the posting), then its public job page.
+    """
+    job_id = linkedin_job_id(url)
+    if job_id:
+        return [
+            f"https://www.linkedin.com/jobs-guest/jobs/api/jobPosting/{job_id}",
+            f"https://www.linkedin.com/jobs/view/{job_id}/",
+        ]
+    return [url]
+
+
+def normalise_posting_url(url: str) -> str:
+    return posting_urls(url)[-1]
+
+
+def _unreadable(status: int | None) -> PostingUnreadableError:
+    if status == 429:
+        reason = "the site is limiting automatic access right now (429); try again in a few minutes"
+    elif status in (401, 403):
+        reason = f"the site blocks automatic reading ({status})"
+    elif status:
+        reason = f"the site answered {status}"
+    else:
+        reason = "the site could not be reached"
+    return PostingUnreadableError(
+        f"Couldn't read a job posting at that URL: {reason}. {UNREADABLE_HINT}"
+    )
+
+
+def fetch_posting(url: str, timeout: float = 15.0) -> str:
+    status: int | None = None
+    empty = False
+    for candidate in posting_urls(url):
+        try:
+            response = requests.get(candidate, headers={"User-Agent": USER_AGENT}, timeout=timeout)
+            response.raise_for_status()
+        except requests.RequestException as error:
+            status = getattr(error.response, "status_code", None) or status
+            continue
+        text = html_to_text(response.text)
+        if len(text) >= MIN_PAGE_CHARS:
+            return text
+        empty = True
+    if empty and status is None:
+        raise PostingUnreadableError(
+            "That URL gave an empty page: it may need a login or be a search page, "
+            f"not a single posting. {UNREADABLE_HINT}"
+        )
+    raise _unreadable(status)
+
+
+def load_posting(source: str, timeout: float = 15.0, allow_files: bool = True) -> str:
+    """Return the posting's text from a URL, a local file path or raw text.
+
+    ``allow_files=False`` (the public web demo) never reads a local file, so a
+    visitor can't type a server path to read it.
+    """
     source = source.strip()
     if re.match(r"^https?://", source, re.IGNORECASE):
-        response = requests.get(source, headers={"User-Agent": USER_AGENT}, timeout=timeout)
-        response.raise_for_status()
-        text = html_to_text(response.text)
-    elif len(source) < 1024 and "\n" not in source and Path(source).is_file():
+        text = fetch_posting(source, timeout)
+    elif allow_files and len(source) < 1024 and "\n" not in source and Path(source).is_file():
         text = Path(source).read_text(encoding="utf-8")
     else:
         text = source
@@ -116,11 +196,13 @@ class ExtractJobRequirementsTool(Tool):
     }
     output_type = "object"
 
-    def __init__(self, llm: LLM, **kwargs):
+    def __init__(self, llm: LLM, allow_files: bool = True, **kwargs):
         super().__init__(**kwargs)
         self.llm = llm
+        self.allow_files = allow_files
         self.last_result: dict | None = None
 
     def forward(self, source: str) -> dict:
-        self.last_result = extract_requirements(load_posting(source), self.llm).to_dict()
+        text = load_posting(source, allow_files=self.allow_files)
+        self.last_result = extract_requirements(text, self.llm).to_dict()
         return self.last_result
