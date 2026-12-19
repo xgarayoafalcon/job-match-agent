@@ -84,6 +84,21 @@ credits experience the CV doesn't show. The comparison costs one extra model cal
 Calls to Gemini are retried up to 3 times when the free tier is briefly overloaded (503),
 and a search that returns nothing doesn't count against the 2-search budget.
 
+### Headline, summary and cover letter
+
+The report ends with a headline, a 3-4 sentence summary and a cover letter (max 300
+words) tailored to the posting, written in one more model call:
+
+```bash
+python -m job_match_agent.analyze --posting posting.txt --cv cv.pdf --language es --tone friendly
+```
+
+`--language` is `en` or `es`; `--tone` is `professional`, `friendly` or `concise`;
+`--no-texts` skips them. The writer only gets the requirements the CV really meets (with
+the CV quote) and the gaps, under a fixed rule never to claim what the CV doesn't show.
+The texts are then checked in code: length limits (retried once if broken), and a warning
+in the report whenever a text names a gap without admitting it's one.
+
 ### Run the tests
 
 ```bash
@@ -98,7 +113,7 @@ Tests use a fake model, so they never spend API quota.
 - [x] Job posting extraction tool (URL/text → structured JSON)
 - [x] Agent with tools: read posting, search company, read CV
 - [x] CV match scoring and gap report
-- [ ] Headline, summary and cover letter generation
+- [x] Headline, summary and cover letter generation
 - [ ] Gradio app + Hugging Face Space demo
 - [x] Tests with a mocked model + CI
 

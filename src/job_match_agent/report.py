@@ -57,6 +57,17 @@ def render_report(data: dict[str, Any]) -> str:
             lines.append(f"| {_cell(item['requirement'])} | {icon} | {_cell(evidence)} |")
         lines.append("")
 
+    app = data.get("application")
+    if app:
+        lines += ["## Application material", ""]
+        for warning in app.get("warnings") or []:
+            lines.append(f"> ⚠️ {warning}")
+        if app.get("warnings"):
+            lines.append("")
+        lines += ["### Headline", "", app.get("headline") or "", ""]
+        lines += ["### Summary", "", app.get("summary") or "", ""]
+        lines += ["### Cover letter", "", app.get("cover_letter") or "", ""]
+
     lines += ["## About the company", "", data.get("company_overview") or "Unknown.", ""]
     sources = data.get("company_sources") or []
     if sources:
