@@ -13,7 +13,8 @@ from typing import Any
 
 from smolagents import ActionStep, CodeAgent, LiteLLMModel, Model
 
-from job_match_agent.llm import LLM, get_model_id, litellm_llm
+from job_match_agent.llm import LLM, NUM_RETRIES, get_model_id, litellm_llm
+from job_match_agent.match import match_cv
 from job_match_agent.tools import CompanySearchTool, ExtractJobRequirementsTool, ReadCVTool
 from job_match_agent.tools.cv import read_cv
 from job_match_agent.tools.job_posting import extract_requirements, load_posting
@@ -65,7 +66,7 @@ def build_agent(
 ) -> JobMatchAgent:
     """Wire the agent. Pass ``model`` / ``llm`` / ``search_tool`` fakes in tests."""
     model_id = get_model_id()
-    model = model or LiteLLMModel(model_id=model_id, drop_params=True)
+    model = model or LiteLLMModel(model_id=model_id, drop_params=True, num_retries=NUM_RETRIES)
     llm = llm or litellm_llm(model_id)
     extract_tool = ExtractJobRequirementsTool(llm=llm)
     cv_tool = ReadCVTool()
@@ -117,8 +118,13 @@ def analyze(posting: str, cv_path: str, job_agent: JobMatchAgent | None = None) 
         requirements = requirements.to_dict()
     cv_text = job_agent.cv_tool.last_text or read_cv(cv_path)
 
+    # The CV comparison runs in code, not as an agent step: it always happens
+    # and costs exactly one model call.
+    match = match_cv(requirements, cv_text, job_agent.extract_tool.llm)
+
     data = {
         "requirements": requirements,
+        "match": match.to_dict(),
         **_company_fields(answer, job_agent.search_tool.seen_urls),
         "cv_text": cv_text,
     }
