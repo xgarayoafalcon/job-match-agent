@@ -6,6 +6,33 @@ An AI agent that reads a job posting, compares it with your CV and writes tailor
 
 > Status: work in progress. Built while following the [Hugging Face Agents Course](https://huggingface.co/learn/agents-course).
 
+![Demo: paste a posting, upload a CV, get the match report and tailored texts](docs/demo.gif)
+
+## Architecture
+
+```mermaid
+flowchart LR
+    U["Posting (text or URL) + CV<br/>CLI · Gradio · Streamlit"] --> L["Load posting<br/>LinkedIn links → public job page"]
+    L --> A
+    subgraph A["smolagents CodeAgent (Gemini via LiteLLM)"]
+        direction TB
+        T1["extract_job_requirements<br/>LLM → validated JSON"]
+        T2["read_cv<br/>PDF / Markdown / text"]
+        T3["web_search<br/>Bing via ddgs · max 2 searches"]
+    end
+    A --> C["Company overview<br/>only URLs the search returned"]
+    A --> M["CV match · 1 LLM call<br/>evidence must be quoted from the CV<br/>scores computed in code"]
+    M --> W["Headline · summary · cover letter · 1 LLM call<br/>length checks + gap warnings"]
+    C --> R["Markdown report"]
+    M --> R
+    W --> R
+```
+
+The agent only decides how to gather information (posting, CV, company research). Everything
+that must be reliable runs in plain code around it: the scores, the check that every match is
+backed by a quote from the CV, the filter that keeps only real search URLs, and the length and
+honesty checks on the generated texts. Each run makes about 8 model calls on Gemini's free tier,
+and the tests use fake models, so CI never spends quota.
 ## What it does
 
 Give it a job posting (URL or text) and your CV. The agent:
