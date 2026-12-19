@@ -2,6 +2,8 @@
 
 An AI agent that reads a job posting, compares it with your CV and writes tailored application material.
 
+**[Try the live demo](https://job-match-agent-lhl3mse8mw77fny43fz6jh.streamlit.app/)** (bring your own free Gemini API key).
+
 > Status: work in progress. Built while following the [Hugging Face Agents Course](https://huggingface.co/learn/agents-course).
 
 ## What it does
@@ -143,6 +145,8 @@ pytest
 Tests use a fake model, so they never spend API quota.
 
 ## Roadmap
+
+- [x] Public demo on Streamlit Community Cloud
 
 - [x] Repository setup
 - [x] Job posting extraction tool (URL/text → structured JSON)
