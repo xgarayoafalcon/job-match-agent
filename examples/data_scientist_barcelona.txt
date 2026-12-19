@@ -1,0 +1,15 @@
+Data Scientist Junior - Grupo Teselia
+Barcelona · Presencial
+
+Buscamos una persona recién graduada para el equipo de análisis.
+
+Funciones:
+- Analizar datos de ventas y crear dashboards en Power BI.
+- Construir modelos predictivos sencillos.
+
+Requisitos:
+- Grado en Matemáticas, Estadística o Ingeniería.
+- Python (pandas) y SQL.
+- Castellano y catalán; inglés valorable.
+
+Se valorará: conocimientos de series temporales.
