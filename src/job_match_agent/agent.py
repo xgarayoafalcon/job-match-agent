@@ -18,6 +18,7 @@ from job_match_agent.match import match_cv
 from job_match_agent.tools import CompanySearchTool, ExtractJobRequirementsTool, ReadCVTool
 from job_match_agent.tools.cv import read_cv
 from job_match_agent.tools.job_posting import extract_requirements, load_posting
+from job_match_agent.writing import write_application
 
 DEFAULT_MAX_STEPS = 8
 UNKNOWN_OVERVIEW = "Unknown: no reliable information found about this company."
@@ -107,7 +108,14 @@ def _company_fields(answer: Any, seen_urls: set[str]) -> dict[str, Any]:
     }
 
 
-def analyze(posting: str, cv_path: str, job_agent: JobMatchAgent | None = None) -> AnalysisResult:
+def analyze(
+    posting: str,
+    cv_path: str,
+    job_agent: JobMatchAgent | None = None,
+    write: bool = True,
+    language: str = "en",
+    tone: str = "professional",
+) -> AnalysisResult:
     job_agent = job_agent or build_agent()
     answer = job_agent.agent.run(TASK.format(posting=posting, cv_path=cv_path))
 
@@ -128,4 +136,15 @@ def analyze(posting: str, cv_path: str, job_agent: JobMatchAgent | None = None) 
         **_company_fields(answer, job_agent.search_tool.seen_urls),
         "cv_text": cv_text,
     }
+    if write:
+        # Also in code, after the match: the writer needs the verified evidence.
+        data["application"] = write_application(
+            requirements,
+            data["match"],
+            cv_text,
+            job_agent.extract_tool.llm,
+            company_overview=data["company_overview"],
+            language=language,
+            tone=tone,
+        ).to_dict()
     return AnalysisResult(data=data, model_calls=count_model_calls(job_agent.agent))
