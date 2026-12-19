@@ -13,7 +13,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: pip install smolagents requests beautifulsoup4 pypdf tenacity gradio pytest ruff
+      - run: pip install smolagents requests beautifulsoup4 pypdf tenacity gradio streamlit pytest ruff
       - run: ruff check .
       - run: ruff format --check .
       - run: pytest

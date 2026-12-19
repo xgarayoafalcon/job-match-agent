@@ -1,0 +1,9 @@
+# Dependencies for Streamlit Community Cloud (it reads the file next to the app).
+smolagents[litellm]
+ddgs
+python-dotenv
+requests
+beautifulsoup4
+pypdf
+tenacity
+streamlit

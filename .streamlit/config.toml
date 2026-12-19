@@ -1,0 +1,6 @@
+[browser]
+gatherUsageStats = false
+
+[server]
+# MB; the app also rejects CVs over 5 MB
+maxUploadSize = 5
