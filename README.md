@@ -115,21 +115,25 @@ On your own PC the key field is optional: if .env has `GEMINI_API_KEY`, the app 
 (the key stays on the server side and never reaches the browser). On a Hugging Face Space
 (detected by `SPACE_ID`) the .env/environment key is never used.
 
-#### Publish it on a free Hugging Face Space
+#### Publish it for free on Streamlit Community Cloud
 
-The workflow `.github/workflows/deploy-space.yml` pushes the app to a Space on every push to
-`main`. To turn it on:
+Hugging Face now asks for a paid plan to create Gradio Spaces on new accounts, so the public
+demo runs on [Streamlit Community Cloud](https://share.streamlit.io) instead: free, no card,
+you sign in with GitHub. `demo/streamlit_app.py` is the same agent and report with a
+Streamlit UI, and `demo/requirements.txt` holds its dependencies.
 
-1. Create a Space on Hugging Face: SDK **Gradio**, hardware **CPU basic** (free), blank template.
-2. Create a Hugging Face access token with **write** permission.
-3. In this GitHub repository, add the token as the secret `HF_TOKEN` and the Space name
-   (`your-hf-user/your-space`) as the variable `HF_SPACE`
-   (Settings → Secrets and variables → Actions).
-4. Push to `main` or run the workflow by hand from the Actions tab.
+1. Sign in at [share.streamlit.io](https://share.streamlit.io) with your GitHub account.
+2. **Create app** → deploy from this repository, branch `main`, main file
+   `demo/streamlit_app.py`. In the advanced settings pick Python 3.12.
+3. Add **no secrets**: the Streamlit app never reads a key from the environment, `.env` or
+   Streamlit secrets, so every visitor must paste their own key.
 
-Don't add a Gemini key to the Space's secrets: the app doesn't use one, so nobody can spend
-yours.
+It redeploys by itself on every push to `main`. Run it locally with
+`streamlit run demo/streamlit_app.py`.
 
+The workflow `.github/workflows/deploy-space.yml` can still publish the Gradio app to a
+Hugging Face Space (if your account can create one): add the secret `HF_TOKEN` and the
+variable `HF_SPACE` to the repository. Without them it is skipped.
 ### Run the tests
 
 ```bash

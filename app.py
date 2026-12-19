@@ -1,8 +1,7 @@
 """Web demo (Gradio): paste a job posting, upload a CV, get the match report.
 
-Every visitor uses their own free Gemini API key. The key is passed to this
-request's model calls only: it is never written to the environment, to disk
-or to the logs, so one visitor can't spend another's (or the owner's) quota.
+Every visitor uses their own free Gemini API key (see job_match_agent/web.py).
+On your own PC the key can come from .env instead; never on a Hugging Face Space.
 
 Run locally:  python app.py
 """
@@ -14,20 +13,16 @@ import sys
 import tempfile
 from pathlib import Path
 
-# Lets the Hugging Face Space import the package without `pip install -e .`.
+# Lets a hosted copy import the package without `pip install -e .`.
 sys.path.insert(0, str(Path(__file__).resolve().parent / "src"))
 
 import gradio as gr  # noqa: E402
 
-from job_match_agent.agent import analyze, build_agent  # noqa: E402
-from job_match_agent.report import render_report  # noqa: E402
-from job_match_agent.tools.job_posting import PostingUnreadableError  # noqa: E402
+from job_match_agent.web import INTRO as WEB_INTRO  # noqa: E402
+from job_match_agent.web import UserFacingError, run_analysis  # noqa: E402
 from job_match_agent.writing import LANGUAGES, TONES  # noqa: E402
 
-MAX_CV_MB = 5
-MAX_POSTING_CHARS = 20_000
-KEY_URL = "https://aistudio.google.com/apikey"
-REPO_URL = "https://github.com/xgarayoafalcon/job-match-agent"
+INTRO = "# Job match agent\n\n" + WEB_INTRO
 
 
 def local_api_key() -> str | None:
@@ -49,32 +44,6 @@ def local_api_key() -> str | None:
 
 LOCAL_KEY = local_api_key()
 
-INTRO = f"""# Job match agent
-
-Paste a job posting (text or URL) and upload your CV. An AI agent extracts the posting's
-requirements, researches the company, scores how well your CV matches each block of
-requirements and drafts a headline, a summary and a cover letter, **using only what your
-CV says**.
-
-You need a free Gemini API key: create one in [Google AI Studio]({KEY_URL}) without
-enabling billing. Your key and your CV are used only for this request and are not stored.
-A run takes about a minute and uses around 8 model calls of your free quota.
-[Source code]({REPO_URL})
-"""
-
-
-def friendly_error(error: Exception, api_key: str) -> str:
-    """A short message for the visitor, never echoing their key."""
-    text = str(error).replace(api_key, "***")
-    lowered = text.lower()
-    if "api key not valid" in lowered or "api_key_invalid" in lowered or "401" in lowered:
-        return f"Gemini rejected the API key. Check it, or create a new one at {KEY_URL}."
-    if "429" in lowered or "quota" in lowered or "rate limit" in lowered:
-        return "Your Gemini free quota is used up for now. Wait a minute and try again."
-    if "503" in lowered or "overloaded" in lowered or "unavailable" in lowered:
-        return "Gemini is overloaded right now. Try again in a minute."
-    return f"Something went wrong: {text[:300]}"
-
 
 def run(
     api_key: str,
@@ -85,34 +54,10 @@ def run(
     write_texts: bool,
 ) -> tuple[str, str]:
     api_key = (api_key or "").strip() or (LOCAL_KEY or "")
-    posting = (posting or "").strip()
-    if not api_key:
-        raise gr.Error(f"Paste your free Gemini API key first ({KEY_URL}).")
-    if not posting:
-        raise gr.Error("Paste the job posting text or its URL.")
-    if len(posting) > MAX_POSTING_CHARS:
-        raise gr.Error(f"The posting is too long (max {MAX_POSTING_CHARS} characters).")
-    if not cv_file:
-        raise gr.Error("Upload your CV (PDF, Markdown or text).")
-    if Path(cv_file).stat().st_size > MAX_CV_MB * 1024 * 1024:
-        raise gr.Error(f"The CV file is too big (max {MAX_CV_MB} MB).")
-
     try:
-        # verbosity 0: the agent's log would print the CV into the Space's logs.
-        job_agent = build_agent(api_key=api_key, verbosity_level=0, public=True)
-        result = analyze(
-            posting, cv_file, job_agent, write=write_texts, language=language, tone=tone
-        )
-    except gr.Error:
-        raise
-    except PostingUnreadableError as error:
-        raise gr.Error(str(error), title="Couldn't read the posting", duration=None) from None
-    except Exception as error:  # shown to the visitor, without the key
-        raise gr.Error(
-            friendly_error(error, api_key), title="Analysis failed", duration=None
-        ) from None
-
-    report = render_report(result.data)
+        report = run_analysis(api_key, posting, cv_file, language, tone, write_texts)
+    except UserFacingError as error:
+        raise gr.Error(error.message, title=error.title, duration=None) from None
     out_dir = Path(tempfile.mkdtemp(prefix="job-match-"))
     out_file = out_dir / "job_match_report.md"
     out_file.write_text(report, encoding="utf-8")

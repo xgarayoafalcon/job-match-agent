@@ -4,12 +4,13 @@ import pytest
 
 gr = pytest.importorskip("gradio")
 app = pytest.importorskip("app")
+from job_match_agent import web  # noqa: E402
 
 KEY = "AIzaFAKE-test-key-123"
 
 
 def test_errors_never_echo_the_key():
-    message = app.friendly_error(RuntimeError(f"boom for key {KEY}"), KEY)
+    message = web.friendly_error(RuntimeError(f"boom for key {KEY}"), KEY)
     assert KEY not in message and "***" in message
 
 
@@ -22,7 +23,7 @@ def test_errors_never_echo_the_key():
     ],
 )
 def test_friendly_errors(raw, expected):
-    assert expected in app.friendly_error(RuntimeError(raw), KEY)
+    assert expected in web.friendly_error(RuntimeError(raw), KEY)
 
 
 def test_missing_inputs_are_rejected_before_any_model_call(tmp_path, monkeypatch):
@@ -53,8 +54,8 @@ def test_key_goes_to_this_request_only(tmp_path, monkeypatch):
         return Result()
 
     monkeypatch.delenv("GEMINI_API_KEY", raising=False)
-    monkeypatch.setattr(app, "build_agent", fake_build_agent)
-    monkeypatch.setattr(app, "analyze", fake_analyze)
+    monkeypatch.setattr(web, "build_agent", fake_build_agent)
+    monkeypatch.setattr(web, "analyze", fake_analyze)
 
     report, path = app.run(f"  {KEY} ", "posting", str(cv), "es", "friendly", True)
 
@@ -85,7 +86,7 @@ def test_empty_key_falls_back_to_the_local_key_only(tmp_path, monkeypatch):
         seen["api_key"] = api_key
         raise RuntimeError("stop here")
 
-    monkeypatch.setattr(app, "build_agent", fake_build_agent)
+    monkeypatch.setattr(web, "build_agent", fake_build_agent)
     monkeypatch.setattr(app, "LOCAL_KEY", "owner-key")
     with pytest.raises(gr.Error):
         app.run("", "posting", str(cv), "en", "professional", True)
