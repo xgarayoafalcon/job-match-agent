@@ -99,6 +99,33 @@ the CV quote) and the gaps, under a fixed rule never to claim what the CV doesn'
 The texts are then checked in code: length limits (retried once if broken), and a warning
 in the report whenever a text names a gap without admitting it's one.
 
+### Web demo (Gradio)
+
+```bash
+python app.py   # opens http://127.0.0.1:7860
+```
+
+Paste a posting (text or URL), upload a CV (PDF, Markdown or text) and get the same report
+in the browser, with a download button. **Each visitor pastes their own free Gemini key**:
+it is passed only to that request's model calls, never stored, put in the environment or
+logged, and error messages never echo it. The agent's log is turned off in the app, so CVs
+don't end up in the server logs, and uploaded files are deleted after an hour.
+
+#### Publish it on a free Hugging Face Space
+
+The workflow `.github/workflows/deploy-space.yml` pushes the app to a Space on every push to
+`main`. To turn it on:
+
+1. Create a Space on Hugging Face: SDK **Gradio**, hardware **CPU basic** (free), blank template.
+2. Create a Hugging Face access token with **write** permission.
+3. In this GitHub repository, add the token as the secret `HF_TOKEN` and the Space name
+   (`your-hf-user/your-space`) as the variable `HF_SPACE`
+   (Settings → Secrets and variables → Actions).
+4. Push to `main` or run the workflow by hand from the Actions tab.
+
+Don't add a Gemini key to the Space's secrets: the app doesn't use one, so nobody can spend
+yours.
+
 ### Run the tests
 
 ```bash
@@ -114,7 +141,7 @@ Tests use a fake model, so they never spend API quota.
 - [x] Agent with tools: read posting, search company, read CV
 - [x] CV match scoring and gap report
 - [x] Headline, summary and cover letter generation
-- [ ] Gradio app + Hugging Face Space demo
+- [x] Gradio app + Hugging Face Space demo
 - [x] Tests with a mocked model + CI
 
 ## License

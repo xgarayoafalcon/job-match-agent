@@ -25,7 +25,11 @@ def get_model_id() -> str:
     return os.getenv("MODEL_ID", DEFAULT_MODEL_ID)
 
 
-def litellm_llm(model_id: str | None = None, temperature: float | None = None) -> LLM:
+def litellm_llm(
+    model_id: str | None = None,
+    temperature: float | None = None,
+    api_key: str | None = None,
+) -> LLM:
     """Return a callable that sends one prompt to the model through LiteLLM.
 
     ``temperature`` is only sent when given: recent Gemini models reject it, and
@@ -34,7 +38,9 @@ def litellm_llm(model_id: str | None = None, temperature: float | None = None) -
     import litellm  # imported lazily: tests don't need it
 
     resolved = model_id or get_model_id()
-    extra = {} if temperature is None else {"temperature": temperature}
+    extra: dict = {} if temperature is None else {"temperature": temperature}
+    if api_key:
+        extra["api_key"] = api_key
 
     def call(prompt: str) -> str:
         response = litellm.completion(

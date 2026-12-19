@@ -152,3 +152,16 @@ def test_read_cv_reads_text_files(tmp_path):
     cv = tmp_path / "cv.txt"
     cv.write_text("  Python developer  \n", encoding="utf-8")
     assert read_cv(str(cv)) == "Python developer"
+
+
+def test_markdown_fences_become_code_tags():
+    from job_match_agent.agent import normalise_code_blocks
+
+    fenced = "Thought: search.\n```python\nprint(web_search(query='x'))\n```"
+    assert normalise_code_blocks(fenced) == (
+        "Thought: search.\n<code>\nprint(web_search(query='x'))\n</code>"
+    )
+    bare = "```\nfinal_answer({})\n```</code>"
+    assert normalise_code_blocks(bare) == "<code>\nfinal_answer({})\n</code>"
+    tagged = "<code>\nprint(1)\n"
+    assert normalise_code_blocks(tagged) == tagged
