@@ -55,6 +55,16 @@ and responsibilities. Each run makes one or two model calls.
 
 Use another free model with `MODEL_ID`, e.g. `MODEL_ID=groq/llama-3.3-70b-versatile`.
 
+### Run the agent (posting + CV)
+
+```bash
+python -m job_match_agent.analyze --posting examples/ai_engineer_madrid.txt --cv path/to/your_cv.pdf
+```
+
+The agent extracts the posting's requirements, searches the web for the company and
+reads your CV. It stops after `--max-steps` steps (default 6) and prints how many model
+calls it made, so you can keep an eye on the free quota.
+
 ### Run the tests
 
 ```bash
@@ -67,7 +77,7 @@ Tests use a fake model, so they never spend API quota.
 
 - [x] Repository setup
 - [x] Job posting extraction tool (URL/text → structured JSON)
-- [ ] Agent with tools: read posting, search company, read CV
+- [x] Agent with tools: read posting, search company, read CV
 - [ ] CV match scoring and gap report
 - [ ] Headline, summary and cover letter generation
 - [ ] Gradio app + Hugging Face Space demo
