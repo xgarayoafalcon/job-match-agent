@@ -20,17 +20,23 @@ def get_model_id() -> str:
     return os.getenv("MODEL_ID", DEFAULT_MODEL_ID)
 
 
-def litellm_llm(model_id: str | None = None, temperature: float = 0.0) -> LLM:
-    """Return a callable that sends one prompt to the model through LiteLLM."""
+def litellm_llm(model_id: str | None = None, temperature: float | None = None) -> LLM:
+    """Return a callable that sends one prompt to the model through LiteLLM.
+
+    ``temperature`` is only sent when given: recent Gemini models reject it, and
+    ``drop_params`` makes LiteLLM skip any parameter a provider doesn't support.
+    """
     import litellm  # imported lazily: tests don't need it
 
     resolved = model_id or get_model_id()
+    extra = {} if temperature is None else {"temperature": temperature}
 
     def call(prompt: str) -> str:
         response = litellm.completion(
             model=resolved,
             messages=[{"role": "user", "content": prompt}],
-            temperature=temperature,
+            drop_params=True,
+            **extra,
         )
         return response.choices[0].message.content or ""
 
