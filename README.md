@@ -111,6 +111,10 @@ it is passed only to that request's model calls, never stored, put in the enviro
 logged, and error messages never echo it. The agent's log is turned off in the app, so CVs
 don't end up in the server logs, and uploaded files are deleted after an hour.
 
+On your own PC the key field is optional: if .env has `GEMINI_API_KEY`, the app uses it
+(the key stays on the server side and never reaches the browser). On a Hugging Face Space
+(detected by `SPACE_ID`) the .env/environment key is never used.
+
 #### Publish it on a free Hugging Face Space
 
 The workflow `.github/workflows/deploy-space.yml` pushes the app to a Space on every push to
