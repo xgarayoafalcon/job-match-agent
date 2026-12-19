@@ -1,7 +1,8 @@
 smolagents[litellm]
-duckduckgo-search
+ddgs
 gradio
 python-dotenv
 requests
 beautifulsoup4
+pypdf
 pytest
