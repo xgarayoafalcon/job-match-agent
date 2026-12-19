@@ -20,6 +20,7 @@ import gradio as gr  # noqa: E402
 
 from job_match_agent.agent import analyze, build_agent  # noqa: E402
 from job_match_agent.report import render_report  # noqa: E402
+from job_match_agent.tools.job_posting import PostingUnreadableError  # noqa: E402
 from job_match_agent.writing import LANGUAGES, TONES  # noqa: E402
 
 MAX_CV_MB = 5
@@ -77,14 +78,18 @@ def run(
 
     try:
         # verbosity 0: the agent's log would print the CV into the Space's logs.
-        job_agent = build_agent(api_key=api_key, verbosity_level=0)
+        job_agent = build_agent(api_key=api_key, verbosity_level=0, public=True)
         result = analyze(
             posting, cv_file, job_agent, write=write_texts, language=language, tone=tone
         )
     except gr.Error:
         raise
+    except PostingUnreadableError as error:
+        raise gr.Error(str(error), title="Couldn't read the posting", duration=None) from None
     except Exception as error:  # shown to the visitor, without the key
-        raise gr.Error(friendly_error(error, api_key)) from None
+        raise gr.Error(
+            friendly_error(error, api_key), title="Analysis failed", duration=None
+        ) from None
 
     report = render_report(result.data)
     out_dir = Path(tempfile.mkdtemp(prefix="job-match-"))

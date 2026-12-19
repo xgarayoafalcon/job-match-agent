@@ -94,15 +94,20 @@ def build_agent(
     max_steps: int = DEFAULT_MAX_STEPS,
     api_key: str | None = None,
     verbosity_level: int = 1,
+    public: bool = False,
 ) -> JobMatchAgent:
-    """Wire the agent. Pass ``model`` / ``llm`` / ``search_tool`` fakes in tests."""
+    """Wire the agent. Pass ``model`` / ``llm`` / ``search_tool`` fakes in tests.
+
+    ``public=True`` is for the web demo: the tools read no local files except the
+    uploaded CV, whatever a visitor (or text inside a posting) asks for.
+    """
     model_id = get_model_id()
     model = model or GeminiCodeModel(
         model_id=model_id, api_key=api_key, drop_params=True, num_retries=NUM_RETRIES
     )
     llm = llm or litellm_llm(model_id, api_key=api_key)
-    extract_tool = ExtractJobRequirementsTool(llm=llm)
-    cv_tool = ReadCVTool()
+    extract_tool = ExtractJobRequirementsTool(llm=llm, allow_files=not public)
+    cv_tool = ReadCVTool(allowed_paths=set() if public else None)
     search_tool = search_tool or CompanySearchTool()
     agent = CodeAgent(
         tools=[extract_tool, cv_tool, search_tool],
@@ -149,12 +154,19 @@ def analyze(
     tone: str = "professional",
 ) -> AnalysisResult:
     job_agent = job_agent or build_agent()
-    answer = job_agent.agent.run(TASK, additional_args={"posting": posting, "cv_path": cv_path})
+    # Read the posting before the agent starts: an unreadable URL fails here with a
+    # clear message instead of after several model calls, and it's fetched once.
+    posting_text = load_posting(posting, allow_files=job_agent.extract_tool.allow_files)
+    if job_agent.cv_tool.allowed_paths is not None:
+        job_agent.cv_tool.allowed_paths = {cv_path}
+    answer = job_agent.agent.run(
+        TASK, additional_args={"posting": posting_text, "cv_path": cv_path}
+    )
 
     # Fall back to direct calls if the agent skipped a tool.
     requirements = job_agent.extract_tool.last_result
     if requirements is None:
-        requirements = extract_requirements(load_posting(posting), job_agent.extract_tool.llm)
+        requirements = extract_requirements(posting_text, job_agent.extract_tool.llm)
         requirements = requirements.to_dict()
     cv_text = job_agent.cv_tool.last_text or read_cv(cv_path)
 
