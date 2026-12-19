@@ -1,0 +1,5 @@
+smolagents[litellm]
+duckduckgo-search
+gradio
+python-dotenv
+pytest
