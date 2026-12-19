@@ -38,18 +38,40 @@ git clone https://github.com/xgarayoafalcon/job-match-agent
 cd job-match-agent
 python -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
+pip install -e .
 cp .env.example .env   # add your free Gemini API key
 ```
+
+### Extract a job posting's requirements
+
+```bash
+python -m job_match_agent.extract examples/ai_engineer_madrid.txt
+python -m job_match_agent.extract "https://example.com/some-job-posting"
+```
+
+It prints a JSON object with the title, company, location, remote policy, seniority,
+minimum years of experience, required and nice-to-have skills, languages, education
+and responsibilities. Each run makes one or two model calls.
+
+Use another free model with `MODEL_ID`, e.g. `MODEL_ID=groq/llama-3.3-70b-versatile`.
+
+### Run the tests
+
+```bash
+pytest
+```
+
+Tests use a fake model, so they never spend API quota.
 
 ## Roadmap
 
 - [x] Repository setup
-- [ ] Job posting extraction tool (URL/text → structured JSON)
+- [x] Job posting extraction tool (URL/text → structured JSON)
 - [ ] Agent with tools: read posting, search company, read CV
 - [ ] CV match scoring and gap report
 - [ ] Headline, summary and cover letter generation
 - [ ] Gradio app + Hugging Face Space demo
-- [ ] Tests with a mocked model + CI
+- [x] Tests with a mocked model + CI
 
 ## License
 

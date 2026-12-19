@@ -1,0 +1,13 @@
+Senior Machine Learning Engineer
+Company: Brightloop
+Location: Remote (EU time zones)
+
+You will own the training and serving of our recommendation models.
+
+Must have:
+* 5 years of experience building ML systems
+* PyTorch, scikit-learn, SQL
+* MLOps: MLflow, CI/CD, Kubernetes
+* Fluent English
+
+Bonus points: Spark, experience mentoring junior engineers.

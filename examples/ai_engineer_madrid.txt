@@ -1,0 +1,21 @@
+AI Engineer (LLM Applications) - Nimbo Analytics
+Madrid, Spain · Hybrid (3 days in the office)
+
+About us
+Nimbo Analytics builds forecasting tools for retail companies across Europe.
+
+What you will do
+- Design and ship LLM-powered features such as retrieval-augmented search and agents.
+- Build evaluation pipelines to measure answer quality.
+- Deploy models and services on AWS.
+
+Requirements
+- 2+ years of experience with Python in production.
+- Hands-on experience with LLM APIs, prompt engineering and RAG.
+- Experience with Docker and REST APIs (FastAPI).
+- Degree in Computer Science, Engineering or similar.
+- Spanish (native) and English (B2 or higher).
+
+Nice to have
+- Experience with LangGraph or smolagents.
+- Knowledge of vector databases (pgvector, Qdrant).
