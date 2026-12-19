@@ -119,6 +119,8 @@ class ExtractJobRequirementsTool(Tool):
     def __init__(self, llm: LLM, **kwargs):
         super().__init__(**kwargs)
         self.llm = llm
+        self.last_result: dict | None = None
 
     def forward(self, source: str) -> dict:
-        return extract_requirements(load_posting(source), self.llm).to_dict()
+        self.last_result = extract_requirements(load_posting(source), self.llm).to_dict()
+        return self.last_result

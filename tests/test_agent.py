@@ -1,11 +1,16 @@
 import json
 
-from smolagents import ChatMessage, Model, Tool
+from smolagents import ChatMessage, Model
 
-from job_match_agent.agent import TASK, analyze, build_agent
+from job_match_agent.agent import TASK, UNKNOWN_OVERVIEW, analyze, build_agent
+from job_match_agent.tools.company_search import BUDGET_EXHAUSTED, CompanySearchTool
 from job_match_agent.tools.cv import read_cv
 
 REQUIREMENTS = {"title": "AI Engineer", "company": "Nimbo Analytics", "required_skills": ["Python"]}
+RESULTS = [
+    {"title": "Nimbo Analytics", "href": "https://nimbo.example", "body": "Retail forecasting."},
+    {"title": "Relative link", "href": "/go/v1/abc", "body": "Should be dropped."},
+]
 
 
 class ScriptedModel(Model):
@@ -18,68 +23,129 @@ class ScriptedModel(Model):
 
     def generate(self, messages, stop_sequences=None, **kwargs):
         self.calls += 1
-        return ChatMessage(role="assistant", content=self.answers.pop(0))
+        answer = self.answers.pop(0) if self.answers else "I could not finish."
+        return ChatMessage(role="assistant", content=answer)
 
 
-class FakeSearch(Tool):
-    name = "web_search"
-    description = "Fake web search."
-    inputs = {"query": {"type": "string", "description": "query"}}
-    output_type = "string"
+def fake_search(queries):
+    def search(query, max_results):
+        queries.append(query)
+        return RESULTS
 
-    def __init__(self):
-        super().__init__()
-        self.queries = []
-
-    def forward(self, query: str) -> str:
-        self.queries.append(query)
-        return "[Nimbo Analytics](https://nimbo.example) Forecasting software for retail."
+    return search
 
 
 def code(body: str) -> str:
     return f"Thought: next step.\n<code>\n{body}\n</code>"
 
 
-def test_agent_runs_end_to_end_with_fakes(tmp_path, examples_dir):
+def make_cv(tmp_path):
     cv = tmp_path / "cv.md"
     cv.write_text("Alex Doe - Python, RAG, Docker", encoding="utf-8")
-    posting = str(examples_dir / "ai_engineer_madrid.txt")
+    return str(cv)
 
-    model = ScriptedModel(
+
+def first_two_steps(posting, cv):
+    return (
         code(f"req = extract_job_requirements(source={posting!r})\nprint(req)"),
-        code("info = web_search(query='Nimbo Analytics company')\nprint(info)"),
+        code(f"cv = read_cv(path={cv!r})\nprint(cv[:50])"),
+    )
+
+
+def test_agent_runs_end_to_end_with_fakes(tmp_path, examples_dir):
+    cv = make_cv(tmp_path)
+    posting = str(examples_dir / "ai_engineer_madrid.txt")
+    queries = []
+    model = ScriptedModel(
+        *first_two_steps(posting, cv),
+        code("print(web_search(query='Nimbo Analytics retail Madrid'))"),
         code(
-            f"cv = read_cv(path={str(cv)!r})\n"
-            "final_answer({'requirements': req, "
-            "'company_overview': 'Nimbo Analytics builds forecasting software for retail.', "
-            "'company_sources': ['https://nimbo.example'], 'cv_text': cv})"
+            "final_answer({'company_overview': 'Nimbo Analytics builds retail forecasting.', "
+            "'company_sources': ['https://nimbo.example', 'https://invented.example'], "
+            "'company_confidence': 'medium'})"
         ),
     )
-    search = FakeSearch()
-    agent = build_agent(
-        model=model, llm=lambda prompt: json.dumps(REQUIREMENTS), search_tool=search
+    job_agent = build_agent(
+        model=model,
+        llm=lambda prompt: json.dumps(REQUIREMENTS),
+        search_tool=CompanySearchTool(search_fn=fake_search(queries)),
     )
 
-    result = analyze(posting, str(cv), agent=agent)
+    result = analyze(posting, cv, job_agent)
 
     assert result.data["requirements"]["company"] == "Nimbo Analytics"
-    assert result.data["company_sources"] == ["https://nimbo.example"]
     assert "RAG" in result.data["cv_text"]
-    assert search.queries == ["Nimbo Analytics company"]
-    assert result.model_calls == model.calls == 3
+    assert queries == ["Nimbo Analytics retail Madrid"]
+    # Invented URLs are dropped: only URLs the search returned survive.
+    assert result.data["company_sources"] == ["https://nimbo.example"]
+    assert result.data["company_confidence"] == "medium"
+    assert result.model_calls == model.calls == 4
 
 
-def test_agent_respects_max_steps():
-    agent = build_agent(
-        model=ScriptedModel(), llm=lambda p: "{}", search_tool=FakeSearch(), max_steps=4
+def test_running_out_of_steps_still_returns_requirements_and_cv(tmp_path, examples_dir):
+    cv = make_cv(tmp_path)
+    posting = str(examples_dir / "ai_engineer_madrid.txt")
+    looping_search = code("print(web_search(query='Nimbo'))")
+    model = ScriptedModel(*first_two_steps(posting, cv), *[looping_search] * 10)
+    job_agent = build_agent(
+        model=model,
+        llm=lambda prompt: json.dumps(REQUIREMENTS),
+        search_tool=CompanySearchTool(search_fn=fake_search([])),
+        max_steps=5,
     )
-    assert agent.max_steps == 4
-    assert {"extract_job_requirements", "web_search", "read_cv"} <= set(agent.tools)
+
+    result = analyze(posting, cv, job_agent)
+
+    assert result.data["requirements"]["title"] == "AI Engineer"
+    assert "RAG" in result.data["cv_text"]
+    assert result.data["company_overview"] == UNKNOWN_OVERVIEW
+    assert result.data["company_sources"] == []
+    assert job_agent.search_tool.calls == 2  # the budget held
 
 
-def test_task_mentions_every_tool():
+def test_search_tool_enforces_budget_and_drops_relative_links():
+    queries = []
+    tool = CompanySearchTool(search_fn=fake_search(queries), max_searches=2)
+
+    first = tool.forward("a")
+    tool.forward("b")
+    third = tool.forward("c")
+
+    assert "https://nimbo.example" in first
+    assert "/go/v1" not in first
+    assert third == BUDGET_EXHAUSTED
+    assert queries == ["a", "b"]
+    assert tool.seen_urls == {"https://nimbo.example"}
+
+
+def test_unknown_overview_when_agent_says_so(tmp_path, examples_dir):
+    cv = make_cv(tmp_path)
+    posting = str(examples_dir / "ai_engineer_madrid.txt")
+    model = ScriptedModel(
+        *first_two_steps(posting, cv),
+        code(
+            "final_answer({'company_overview': 'Unknown', 'company_sources': [], "
+            "'company_confidence': 'low'})"
+        ),
+    )
+    job_agent = build_agent(
+        model=model,
+        llm=lambda prompt: json.dumps(REQUIREMENTS),
+        search_tool=CompanySearchTool(search_fn=fake_search([])),
+    )
+    assert analyze(posting, cv, job_agent).data["company_overview"] == UNKNOWN_OVERVIEW
+
+
+def test_agent_wiring():
+    job_agent = build_agent(model=ScriptedModel(), llm=lambda p: "{}", max_steps=4)
+    assert job_agent.agent.max_steps == 4
+    assert {"extract_job_requirements", "web_search", "read_cv"} <= set(job_agent.agent.tools)
+
+
+def test_task_mentions_every_tool_and_the_budget():
     for name in ("extract_job_requirements", "web_search", "read_cv", "final_answer"):
         assert name in TASK
+    assert "at most 2" in TASK
 
 
 def test_read_cv_reads_text_files(tmp_path):

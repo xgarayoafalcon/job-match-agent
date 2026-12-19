@@ -61,9 +61,14 @@ Use another free model with `MODEL_ID`, e.g. `MODEL_ID=groq/llama-3.3-70b-versat
 python -m job_match_agent.analyze --posting examples/ai_engineer_madrid.txt --cv path/to/your_cv.pdf
 ```
 
-The agent extracts the posting's requirements, searches the web for the company and
-reads your CV. It stops after `--max-steps` steps (default 6) and prints how many model
-calls it made, so you can keep an eye on the free quota.
+The agent extracts the posting's requirements, reads your CV and searches the web for the
+company (at most 2 searches). It stops after `--max-steps` steps (default 8) and prints how
+many model calls it made, so you can keep an eye on the free quota.
+
+The result is assembled in code from the tools' outputs: `company_sources` only contains URLs
+the search really returned, and when the results don't clearly match the company in the
+posting the overview is "Unknown" with `company_confidence: low`. The postings in `examples/`
+are fictional, so expect "Unknown" there; use a real posting to see the company research.
 
 ### Run the tests
 

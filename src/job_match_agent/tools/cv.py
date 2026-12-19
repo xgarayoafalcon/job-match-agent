@@ -31,5 +31,10 @@ class ReadCVTool(Tool):
     inputs = {"path": {"type": "string", "description": "Path to the CV file."}}
     output_type = "string"
 
+    def __init__(self):
+        super().__init__()
+        self.last_text: str | None = None
+
     def forward(self, path: str) -> str:
-        return read_cv(path)
+        self.last_text = read_cv(path)
+        return self.last_text
