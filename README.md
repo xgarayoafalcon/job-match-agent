@@ -70,6 +70,20 @@ the search really returned, and when the results don't clearly match the company
 posting the overview is "Unknown" with `company_confidence: low`. The postings in `examples/`
 are fictional, so expect "Unknown" there; use a real posting to see the company research.
 
+### The match report
+
+`analyze` prints a Markdown report: an overall match score, a score per block
+(required skills, experience, languages, education, nice-to-have skills), strengths,
+gaps and a requirement-by-requirement table with the quote from the CV that backs
+each match. Save it with `--output report.md`, or get raw data with `--format json`.
+
+The model only judges each requirement and quotes the CV; the scores are computed in
+code, and a quote that does not appear in the CV is discarded, so the report never
+credits experience the CV doesn't show. The comparison costs one extra model call.
+
+Calls to Gemini are retried up to 3 times when the free tier is briefly overloaded (503),
+and a search that returns nothing doesn't count against the 2-search budget.
+
 ### Run the tests
 
 ```bash
@@ -83,7 +97,7 @@ Tests use a fake model, so they never spend API quota.
 - [x] Repository setup
 - [x] Job posting extraction tool (URL/text → structured JSON)
 - [x] Agent with tools: read posting, search company, read CV
-- [ ] CV match scoring and gap report
+- [x] CV match scoring and gap report
 - [ ] Headline, summary and cover letter generation
 - [ ] Gradio app + Hugging Face Space demo
 - [x] Tests with a mocked model + CI

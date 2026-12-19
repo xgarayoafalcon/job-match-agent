@@ -9,6 +9,7 @@ from smolagents import Tool
 
 SearchFn = Callable[[str, int], list[dict[str, Any]]]
 DEFAULT_MAX_SEARCHES = 2
+MAX_EMPTY_SEARCHES = 2
 BUDGET_EXHAUSTED = (
     "Search budget exhausted. Do not search again: call final_answer now with what you have."
 )
@@ -45,19 +46,23 @@ class CompanySearchTool(Tool):
         self.max_searches = max_searches
         self.max_results = max_results
         self.calls = 0
+        self.empty_searches = 0
         self.seen_urls: set[str] = set()
 
     def forward(self, query: str) -> str:
-        if self.calls >= self.max_searches:
+        if self.calls >= self.max_searches or self.empty_searches >= MAX_EMPTY_SEARCHES:
             return BUDGET_EXHAUSTED
-        self.calls += 1
-        results = [
-            r
-            for r in self.search_fn(query, self.max_results)
-            if str(r.get("href", "")).startswith(("http://", "https://"))
-        ]
+        try:
+            raw = self.search_fn(query, self.max_results)
+        except Exception:  # ddgs raises when a query has no results
+            raw = []
+        results = [r for r in raw if str(r.get("href", "")).startswith(("http://", "https://"))]
         if not results:
-            return "No results with a usable URL."
+            # An empty search doesn't use up the budget, so the agent can
+            # rephrase; MAX_EMPTY_SEARCHES stops it from retrying forever.
+            self.empty_searches += 1
+            return "No results with a usable URL. Try a shorter query (this one was not counted)."
+        self.calls += 1
         lines = []
         for r in results:
             self.seen_urls.add(r["href"])

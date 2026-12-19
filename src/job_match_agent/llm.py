@@ -15,6 +15,11 @@ LLM = Callable[[str], str]
 # e.g. MODEL_ID=groq/llama-3.3-70b-versatile to use Groq's free tier instead.
 DEFAULT_MODEL_ID = "gemini/gemini-3.5-flash-lite"
 
+# Gemini's free tier sometimes answers 503 (overloaded) or MALFORMED_FUNCTION_CALL;
+# a retry a few seconds later usually works. Quota errors (429) are not retried
+# forever: LiteLLM gives up after these attempts.
+NUM_RETRIES = 3
+
 
 def get_model_id() -> str:
     return os.getenv("MODEL_ID", DEFAULT_MODEL_ID)
@@ -36,6 +41,7 @@ def litellm_llm(model_id: str | None = None, temperature: float | None = None) -
             model=resolved,
             messages=[{"role": "user", "content": prompt}],
             drop_params=True,
+            num_retries=NUM_RETRIES,
             **extra,
         )
         return response.choices[0].message.content or ""
