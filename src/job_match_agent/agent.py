@@ -8,10 +8,11 @@ CV, and the sources can only be URLs the search actually returned.
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from typing import Any
 
-from smolagents import ActionStep, CodeAgent, LiteLLMModel, Model
+from smolagents import ActionStep, ChatMessage, CodeAgent, LiteLLMModel, Model
 
 from job_match_agent.llm import LLM, NUM_RETRIES, get_model_id, litellm_llm
 from job_match_agent.match import match_cv
@@ -25,12 +26,12 @@ UNKNOWN_OVERVIEW = "Unknown: no reliable information found about this company."
 
 TASK = """You help a candidate prepare a job application.
 
-Job posting (URL, file path or text): {posting!r}
-Candidate CV file: {cv_path!r}
+The job posting (a URL, a file path or the posting text) is in the variable `posting`.
+The path of the candidate's CV file is in the variable `cv_path`.
 
 Steps:
-1. Call `extract_job_requirements` on the job posting.
-2. Call `read_cv` on the CV file.
+1. Call `extract_job_requirements(source=posting)`.
+2. Call `read_cv(path=cv_path)`.
 3. Research the company named in the posting with `web_search`. You have at most 2
    searches in total. Include the location or sector from the posting in the query.
 4. Call `final_answer` with a dict with exactly these keys:
@@ -43,6 +44,33 @@ match the posting's company (sector, location, products), use "company_overview"
 "company_sources": [] and "company_confidence": "low". Never invent facts or URLs.
 If the posting names no company, skip step 3 and answer the same way.
 """
+
+
+FENCE = re.compile(r"```(?:python|py)?[ \t]*\n(.*?)\n?```", re.DOTALL)
+
+
+def normalise_code_blocks(text: str) -> str:
+    """Rewrite a Markdown code fence as the <code> block smolagents expects.
+
+    Gemini sometimes answers with ```...``` fences, which smolagents can't parse,
+    and the agent then wastes its steps on parsing errors.
+    """
+    if "<code>" in text:
+        return text
+    match = FENCE.search(text)
+    if not match:
+        return text
+    return f"{text[: match.start()]}<code>\n{match.group(1)}\n</code>"
+
+
+class GeminiCodeModel(LiteLLMModel):
+    """LiteLLMModel whose answers always use the <code> tags the CodeAgent parses."""
+
+    def generate(self, *args, **kwargs) -> ChatMessage:
+        message = super().generate(*args, **kwargs)
+        if isinstance(message.content, str):
+            message.content = normalise_code_blocks(message.content)
+        return message
 
 
 @dataclass
@@ -64,11 +92,15 @@ def build_agent(
     llm: LLM | None = None,
     search_tool: CompanySearchTool | None = None,
     max_steps: int = DEFAULT_MAX_STEPS,
+    api_key: str | None = None,
+    verbosity_level: int = 1,
 ) -> JobMatchAgent:
     """Wire the agent. Pass ``model`` / ``llm`` / ``search_tool`` fakes in tests."""
     model_id = get_model_id()
-    model = model or LiteLLMModel(model_id=model_id, drop_params=True, num_retries=NUM_RETRIES)
-    llm = llm or litellm_llm(model_id)
+    model = model or GeminiCodeModel(
+        model_id=model_id, api_key=api_key, drop_params=True, num_retries=NUM_RETRIES
+    )
+    llm = llm or litellm_llm(model_id, api_key=api_key)
     extract_tool = ExtractJobRequirementsTool(llm=llm)
     cv_tool = ReadCVTool()
     search_tool = search_tool or CompanySearchTool()
@@ -76,7 +108,7 @@ def build_agent(
         tools=[extract_tool, cv_tool, search_tool],
         model=model,
         max_steps=max_steps,
-        verbosity_level=1,
+        verbosity_level=verbosity_level,
     )
     return JobMatchAgent(agent, extract_tool, cv_tool, search_tool)
 
@@ -117,7 +149,7 @@ def analyze(
     tone: str = "professional",
 ) -> AnalysisResult:
     job_agent = job_agent or build_agent()
-    answer = job_agent.agent.run(TASK.format(posting=posting, cv_path=cv_path))
+    answer = job_agent.agent.run(TASK, additional_args={"posting": posting, "cv_path": cv_path})
 
     # Fall back to direct calls if the agent skipped a tool.
     requirements = job_agent.extract_tool.last_result

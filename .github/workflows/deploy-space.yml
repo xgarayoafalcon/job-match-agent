@@ -1,0 +1,41 @@
+name: Deploy to Hugging Face Space
+
+# Runs on every push to main once the repository has:
+#   - a variable HF_SPACE, e.g. "your-hf-user/job-match-agent"
+#   - a secret HF_TOKEN, a Hugging Face token with write access
+# Without them the job is skipped. The Space never gets a Gemini key: each
+# visitor pastes their own.
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  deploy:
+    if: vars.HF_SPACE != ''
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build the Space
+        run: |
+          mkdir space_build
+          cp -r app.py src LICENSE space_build/
+          # The Space reads its settings from the YAML header of its README.
+          cat space/README.md README.md > space_build/README.md
+          # Gradio comes from sdk_version; tests aren't needed in the Space.
+          grep -v -E '^(gradio|pytest)$' requirements.txt > space_build/requirements.txt
+
+      - name: Push to the Space
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          HF_SPACE: ${{ vars.HF_SPACE }}
+        run: |
+          cd space_build
+          git init -q -b main
+          git config user.name "github-actions"
+          git config user.email "github-actions@users.noreply.github.com"
+          git add -A
+          git commit -q -m "Deploy ${GITHUB_SHA::7} from GitHub"
+          git push -q --force "https://user:${HF_TOKEN}@huggingface.co/spaces/${HF_SPACE}" main
